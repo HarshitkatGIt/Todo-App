@@ -14,12 +14,16 @@ class AppState extends ChangeNotifier {
   final LocalCache _cache = LocalCache();
 
   List<Task> tasks = [];
+  List<Map<String, dynamic>> pendingFines = [];
+  final Set<String> _inFlightTaskIds = {};
   int missCount = 0;
   String penaltyMonth = '';
   bool crisisMode = false;
   bool offline = false;
   bool loading = false;
   String? error;
+
+  bool isTaskInFlight(String id) => _inFlightTaskIds.contains(id);
 
   int get nextPenalty {
     if (crisisMode) return 5;
@@ -42,6 +46,8 @@ class AppState extends ChangeNotifier {
         .toList();
     parsed.sort((a, b) => DateTime.parse(a.deadline).compareTo(DateTime.parse(b.deadline)));
     tasks = parsed;
+    final rawFines = state['pending_fines'] as List<dynamic>? ?? [];
+    pendingFines = rawFines.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
   List<Task> get tasksNeedingProgressToday {
@@ -135,18 +141,69 @@ class AppState extends ChangeNotifier {
     state['pending_notifications'] = list;
   }
 
-  Future<void> markDone(Task task) async {
+  Future<void> markDone(Task task, {bool halfAssed = false}) async {
     final id = task.id;
-    final isRecurring = task.isDaily || task.isPenalty;
+    if (_inFlightTaskIds.contains(id)) return;
+    _inFlightTaskIds.add(id);
+    notifyListeners();
+    try {
+      final isRecurring = task.isDaily || task.isPenalty;
+      await _commit((state) {
+        final list = state['tasks'] as List<dynamic>;
+        final idx = list.indexWhere((x) => x['id'] == id);
+        if (idx < 0) return;
+        final t = list[idx] as Map<String, dynamic>;
+        if (isRecurring) {
+          if (t['deadline'] != task.deadline) {
+            return;
+          }
+          t['deadline'] = advanceDeadline24h(t['deadline'] as String);
+          if (task.isDaily && halfAssed) {
+            _queuePenalty(
+              state,
+              reason: 'Daily task completed half-assed — "${task.description}"',
+              amount: 5,
+            );
+          }
+        } else {
+          list.removeAt(idx);
+        }
+      });
+    } finally {
+      _inFlightTaskIds.remove(id);
+      notifyListeners();
+    }
+  }
+
+  Future<void> confirmFine(Map<String, dynamic> fine) async {
+    final fineId = fine['id'];
     await _commit((state) {
-      final list = state['tasks'] as List<dynamic>;
-      final idx = list.indexWhere((x) => x['id'] == id);
-      if (idx < 0) return;
-      final t = list[idx] as Map<String, dynamic>;
-      if (isRecurring) {
-        t['deadline'] = advanceDeadline24h(t['deadline'] as String);
-      } else {
-        list.removeAt(idx);
+      final fines = (state['pending_fines'] as List<dynamic>?) != null
+          ? List<dynamic>.from(state['pending_fines'] as List<dynamic>)
+          : <dynamic>[];
+      fines.removeWhere((f) => (f as Map)['id'] == fineId);
+      state['pending_fines'] = fines;
+      _queuePenalty(
+        state,
+        reason: fine['reason'] as String? ?? 'Task missed',
+        amount: (fine['amount'] as int?) ?? 5,
+      );
+    });
+  }
+
+  Future<void> dismissFalseAlarm(Map<String, dynamic> fine) async {
+    final fineId = fine['id'];
+    await _commit((state) {
+      final fines = (state['pending_fines'] as List<dynamic>?) != null
+          ? List<dynamic>.from(state['pending_fines'] as List<dynamic>)
+          : <dynamic>[];
+      fines.removeWhere((f) => (f as Map)['id'] == fineId);
+      state['pending_fines'] = fines;
+      final pen = state['penalty'] as Map<String, dynamic>? ?? {};
+      final curCount = (pen['miss_count'] as int?) ?? 0;
+      if (curCount > 0) {
+        pen['miss_count'] = curCount - 1;
+        state['penalty'] = pen;
       }
     });
   }

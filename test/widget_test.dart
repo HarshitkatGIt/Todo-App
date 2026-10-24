@@ -650,7 +650,130 @@ void main() {
     expect(find.text('Regular Task Today'), findsNothing);
     expect(find.text('Rs.10'), findsOneWidget);
   });
+
+  testWidgets('daily task done button prompts half-assed check and warning dialog',
+      (tester) async {
+    final todayIso = nextDailyDeadlineIso(23, 59);
+
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-10', 'miss_count': 0},
+        'tasks': [
+          {
+            'id': 'daily-exercise',
+            'description': 'Daily Exercise',
+            'type': 'daily',
+            'deadline': todayIso,
+          },
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChangeNotifierProvider<AppState>.value(
+            value: app,
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap Done on the daily task
+    await tester.tap(find.text('Done (daily)'));
+    await tester.pumpAndSettle();
+
+    // Verify half-assed prompt dialog appears
+    expect(find.text('Complete Daily Task'), findsOneWidget);
+    expect(find.text('Was this daily task done half-assed?'), findsOneWidget);
+    expect(find.text('No, fully done'), findsOneWidget);
+    expect(find.text('Yes, half-assed'), findsOneWidget);
+
+    // Tap 'Yes, half-assed'
+    await tester.tap(find.text('Yes, half-assed'));
+    await tester.pumpAndSettle();
+
+    // Verify warning dialog appears
+    expect(find.text('Warning: Penalty Charge'), findsOneWidget);
+    expect(find.textContaining('charge you a Rs. 5 penalty'), findsOneWidget);
+    expect(find.text('Yes, charge Rs. 5'), findsOneWidget);
+
+    // Confirm warning
+    await tester.tap(find.text('Yes, charge Rs. 5'));
+    await tester.pumpAndSettle();
+
+    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    final pending = out['pending_notifications'] as List;
+    expect(pending.length, 1);
+    expect(pending.first['amount'], 5);
+    expect(pending.first['reason'], contains('half-assed'));
+  });
+
+  testWidgets('pending fine triggers blocking false alarm review screen',
+      (tester) async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-10', 'miss_count': 2},
+        'tasks': [],
+        'pending_fines': [
+          {
+            'id': 'fine-1',
+            'task_id': 'task-abc',
+            'task_description': 'Pushups',
+            'amount': 5,
+            'reason': 'Missed daily task — "Pushups"',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChangeNotifierProvider<AppState>.value(
+            value: app,
+            child: const DashboardScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify fine review blocking screen
+    expect(find.text('Fine Review'), findsOneWidget);
+    expect(find.text('Pushups'), findsOneWidget);
+    expect(find.text('Rs. 5'), findsOneWidget);
+    expect(find.text('Is this a false alarm?'), findsOneWidget);
+
+    // Tap Yes, False Alarm
+    await tester.tap(find.text('Yes, False Alarm'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Submit & Cancel Fine'), findsOneWidget);
+
+    // Type 50 words
+    final words50 = List.generate(52, (i) => 'word$i').join(' ');
+    await tester.enterText(find.byType(TextField), words50);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Requirement met'), findsOneWidget);
+
+    // Submit false alarm
+    await tester.tap(find.text('Submit & Cancel Fine'));
+    await tester.pumpAndSettle();
+
+    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    expect((out['pending_fines'] as List).isEmpty, isTrue);
+    expect(out['penalty']['miss_count'], 1); // Decremented
+  });
 }
+
 
 
 

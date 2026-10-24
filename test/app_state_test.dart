@@ -475,4 +475,117 @@ void main() {
 
     expect(app.tasksNeedingProgressToday.isEmpty, isTrue);
   });
+
+  test('markDone with halfAssed: true charges Rs. 5 penalty', () async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-08', 'miss_count': 0},
+        'tasks': [
+          {
+            'id': 'd1',
+            'description': 'Exercise',
+            'type': 'daily',
+            'deadline': '2026-08-24T09:00:00+05:30',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+    await app.markDone(app.tasks.first, halfAssed: true);
+    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    final t = (out['tasks'] as List).first as Map<String, dynamic>;
+    expect(t['deadline'], '2026-08-25T09:00:00+05:30');
+    final pending = out['pending_notifications'] as List;
+    expect(pending.length, 1);
+    expect(pending.first['amount'], 5);
+    expect(pending.first['reason'], contains('half-assed'));
+  });
+
+  test('markDone prevents duplicate advance if deadline was already advanced', () async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-08', 'miss_count': 0},
+        'tasks': [
+          {
+            'id': 'd1',
+            'description': 'Exercise',
+            'type': 'daily',
+            'deadline': '2026-08-24T09:00:00+05:30',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+    final taskOriginal = app.tasks.first;
+    await app.markDone(taskOriginal);
+    final out1 = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    final t1 = (out1['tasks'] as List).first as Map<String, dynamic>;
+    expect(t1['deadline'], '2026-08-25T09:00:00+05:30');
+
+    // Simulate duplicate click carrying the original task snapshot
+    await app.markDone(taskOriginal);
+    final out2 = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    final t2 = (out2['tasks'] as List).first as Map<String, dynamic>;
+    // Deadline stays 2026-08-25 and does NOT advance to 2026-08-26
+    expect(t2['deadline'], '2026-08-25T09:00:00+05:30');
+  });
+
+  test('confirmFine queues penalty and removes fine from pending_fines', () async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-08', 'miss_count': 2},
+        'tasks': [],
+        'pending_fines': [
+          {
+            'id': 'f1',
+            'task_id': 'd1',
+            'task_description': 'Exercise',
+            'amount': 15,
+            'reason': 'Missed daily task — "Exercise"',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+    expect(app.pendingFines.length, 1);
+
+    await app.confirmFine(app.pendingFines.first);
+    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    expect((out['pending_fines'] as List).isEmpty, isTrue);
+    final notifications = out['pending_notifications'] as List;
+    expect(notifications.length, 1);
+    expect(notifications.first['amount'], 15);
+  });
+
+  test('dismissFalseAlarm removes fine from pending_fines, decrements miss_count, and queues no message', () async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-08', 'miss_count': 3},
+        'tasks': [],
+        'pending_fines': [
+          {
+            'id': 'f1',
+            'task_id': 'd1',
+            'task_description': 'Exercise',
+            'amount': 15,
+            'reason': 'Missed daily task — "Exercise"',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+    expect(app.pendingFines.length, 1);
+    expect(app.missCount, 3);
+
+    await app.dismissFalseAlarm(app.pendingFines.first);
+    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    expect((out['pending_fines'] as List).isEmpty, isTrue);
+    expect((out['pending_notifications'] as List?)?.isEmpty ?? true, isTrue);
+    expect(out['penalty']['miss_count'], 2);
+  });
 }
+

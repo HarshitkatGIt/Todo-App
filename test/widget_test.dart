@@ -371,16 +371,15 @@ void main() {
 
     // Verify confirmation dialog
     expect(find.text('Activate Crisis Mode?'), findsOneWidget);
-    expect(find.textContaining('incurs an immediate Rs. 20 penalty'), findsOneWidget);
+    expect(find.textContaining('Activating Crisis Mode is free'), findsOneWidget);
 
     // Confirm activation
-    await tester.tap(find.text('Activate (Rs.20)'));
+    await tester.tap(find.text('Activate (Free)'));
     await tester.pumpAndSettle();
 
     // Verify Crisis Mode is active and trivial task was deleted
-    expect(find.text('Crisis Mode: ACTIVE (Max Rs.5)'), findsOneWidget);
+    expect(find.text('Crisis Mode: ACTIVE'), findsOneWidget);
     expect(find.text('Trivial task'), findsNothing);
-    expect(find.text('Next penalty: Rs.5'), findsOneWidget);
   });
 
   testWidgets('daily task can be deleted with Rs. 20 penalty warning, normal task cannot be deleted',

@@ -265,7 +265,7 @@ void main() {
     expect(() => app.deleteDailyTask(normalTask), throwsArgumentError);
   });
 
-  test('activateCrisisMode deletes trivial tasks, sets flag, and queues Rs.20 penalty', () async {
+  test('activateCrisisMode is free (no penalty), deletes trivial tasks, and sets flag', () async {
     final fake = FakeGithub(
       initialContent: jsonEncode({
         'penalty': {'month': '2026-08', 'miss_count': 2},
@@ -297,7 +297,6 @@ void main() {
     expect(app.crisisMode, isTrue);
     expect(app.tasks.length, 1);
     expect(app.tasks.first.id, 'n1');
-    expect(app.nextPenalty, 5);
 
     final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
     expect(out['crisis_mode'], isTrue);
@@ -305,12 +304,48 @@ void main() {
     expect(tasks.length, 1);
     expect(tasks.first['id'], 'n1');
 
-    final notices = out['pending_notifications'] as List<dynamic>;
-    expect(notices.length, 1);
-    final notice = notices.first as Map<String, dynamic>;
-    expect(notice['type'], 'penalty');
-    expect(notice['amount'], 20);
-    expect(notice['reason'], contains('Crisis Mode activated'));
+    // Turn on for FREE! No pending penalty notifications!
+    final notices = (out['pending_notifications'] as List<dynamic>?) ?? [];
+    expect(notices, isEmpty);
+  });
+
+  test('crisis mode tracks completed tasks and calculates daily fine', () async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'crisis_mode': true,
+        'penalty': {'month': '2026-08', 'miss_count': 0},
+        'tasks': [
+          {
+            'id': 'n1',
+            'description': 'Normal Task',
+            'type': 'normal',
+            'deadline': '2099-01-01T10:00:00+05:30',
+            'status': 'pending',
+          },
+          {
+            'id': 'd1',
+            'description': 'Daily Task',
+            'type': 'daily',
+            'deadline': '2026-08-24T23:59:00+05:30',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+    expect(app.crisisMode, isTrue);
+    expect(app.crisisTasksDoneToday, 0);
+    expect(app.crisisCurrentFine, 20);
+
+    // Complete 1 task
+    await app.markDone(app.tasks.first);
+    expect(app.crisisTasksDoneToday, 1);
+    expect(app.crisisCurrentFine, 15);
+
+    // Complete 2nd task
+    await app.markDone(app.tasks.last);
+    expect(app.crisisTasksDoneToday, 2);
+    expect(app.crisisCurrentFine, 10);
   });
 
   test('deactivateCrisisMode sets flag false and costs nothing (no penalty notice)', () async {

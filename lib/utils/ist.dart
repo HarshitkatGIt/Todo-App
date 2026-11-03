@@ -29,7 +29,7 @@ DateTime nowUtc() => DateTime.now().toUtc();
 
 String nextDailyDeadlineIso(int hour, int minute) {
   final nowIst = DateTime.now().toUtc().add(istOffset);
-  var target = DateTime(nowIst.year, nowIst.month, nowIst.day, hour, minute);
+  var target = DateTime.utc(nowIst.year, nowIst.month, nowIst.day, hour, minute);
   if (nowIst.isAfter(target)) {
     target = target.add(const Duration(days: 1));
   }

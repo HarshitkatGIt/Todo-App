@@ -123,6 +123,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           description: desc,
           type: _type,
           deadline: deadline,
+          createdAt: specificDeadlineIso(DateTime.now()),
           status: (_type == 'daily' || _type == 'penalty') ? null : 'pending',
         );
         await app.addTask(task);

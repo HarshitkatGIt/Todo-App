@@ -26,7 +26,8 @@ class FakeGithub extends GithubService {
     getStateCalls++;
     if (initialContent == null) throw Exception('no content');
     final sha = getStateCalls == 1 ? initialSha : (lastPutSha ?? initialSha);
-    return GithubState(content: initialContent!, sha: sha);
+    final content = lastPutContent ?? initialContent!;
+    return GithubState(content: content, sha: sha);
   }
 
   @override

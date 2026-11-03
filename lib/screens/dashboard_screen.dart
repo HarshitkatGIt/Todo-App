@@ -341,12 +341,12 @@ class DashboardScreen extends StatelessWidget {
         builder: (ctx) => AlertDialog(
           title: const Text('Activate Crisis Mode?'),
           content: const Text(
-            'Activating Crisis Mode incurs an immediate Rs. 20 penalty via UPI.\n\n'
+            'Activating Crisis Mode is free.\n\n'
             'While Crisis Mode is active:\n'
-            '• Max penalty for any missed task is capped at Rs. 5\n'
-            '• All existing trivial tasks will be deleted without penalty\n'
-            '• New trivial tasks cannot be created\n\n'
-            'Turning off Crisis Mode later is free.',
+            '• A default Rs. 20 fine is set each day at day end\n'
+            '• Every task you do earns Rs. 5 off (4 tasks done = Rs. 0 penalty)\n'
+            '• Extra earned credit resets each day\n\n'
+            'Turning off Crisis Mode later is also free.',
           ),
           actions: [
             TextButton(
@@ -356,7 +356,7 @@ class DashboardScreen extends StatelessWidget {
             TextButton(
               style: TextButton.styleFrom(foregroundColor: Colors.red),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Activate (Rs.20)'),
+              child: const Text('Activate (Free)'),
             ),
           ],
         ),
@@ -366,7 +366,7 @@ class DashboardScreen extends StatelessWidget {
         await app.activateCrisisMode();
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Crisis Mode activated (Rs.20 charged)')),
+            const SnackBar(content: Text('Crisis Mode activated')),
           );
         }
       } catch (e) {
@@ -445,14 +445,28 @@ class DashboardScreen extends StatelessWidget {
                                 color: app.crisisMode ? Colors.red : Colors.grey.shade700,
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                app.crisisMode
-                                    ? 'Crisis Mode: ACTIVE (Max Rs.5)'
-                                    : 'Crisis Mode: OFF',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: app.crisisMode ? Colors.red.shade800 : null,
-                                ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    app.crisisMode
+                                        ? 'Crisis Mode: ACTIVE'
+                                        : 'Crisis Mode: OFF',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: app.crisisMode ? Colors.red.shade800 : null,
+                                    ),
+                                  ),
+                                  if (app.crisisMode)
+                                    Text(
+                                      '${app.crisisTasksDoneToday}/4 done • Day-end: Rs.${app.crisisCurrentFine}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.red.shade700,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ],
                           ),
@@ -675,11 +689,11 @@ class _TaskCard extends StatelessWidget {
       if (task.isDone) {
         subtitle = 'Completed';
       } else if (task.isFailed) {
-        subtitle = 'Missed (failed)';
+        subtitle = 'Missed (Free)';
       } else if (late) {
-        subtitle = 'OVERDUE - Rs.5 penalty';
+        subtitle = 'OVERDUE - Free (message sent)';
       } else {
-        subtitle = 'Trivial - due ${formatIst(task.deadline)}';
+        subtitle = 'Trivial (Free) - due ${formatIst(task.deadline)}';
       }
     } else if (task.isDone) {
       subtitle = 'Completed';

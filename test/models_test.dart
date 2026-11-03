@@ -143,31 +143,47 @@ void main() {
   });
 
   test('progress logs and needsProgressToday', () {
-    final now = DateTime.utc(2026, 8, 26, 4, 30);
+    final createdDate = '2026-08-25T10:00:00+05:30';
+    final deadlineDate = '2026-08-28T23:59:00+05:30';
+
     final t = Task(
       id: 'n1',
       description: 'Study',
       type: 'normal',
-      deadline: '2026-08-28T23:59:00+05:30',
+      deadline: deadlineDate,
+      createdAt: createdDate,
       status: 'pending',
     );
-    expect(t.hasProgressToday(now), isFalse);
-    expect(t.needsProgressToday(now), isTrue);
+
+    // 1. On creation day (2026-08-25): NO progress required
+    final dayCreated = DateTime.utc(2026, 8, 25, 6, 0);
+    expect(t.needsProgressToday(dayCreated), isFalse);
+
+    // 2. On in-between day (2026-08-26): YES, progress required
+    final dayInBetween = DateTime.utc(2026, 8, 26, 4, 30);
+    expect(t.hasProgressToday(dayInBetween), isFalse);
+    expect(t.needsProgressToday(dayInBetween), isTrue);
+
+    // 3. On deadline day (2026-08-28): NO progress required
+    final dayEnding = DateTime.utc(2026, 8, 28, 12, 0);
+    expect(t.needsProgressToday(dayEnding), isFalse);
 
     final updated = Task(
       id: 'n1',
       description: 'Study',
       type: 'normal',
-      deadline: '2026-08-28T23:59:00+05:30',
+      deadline: deadlineDate,
+      createdAt: createdDate,
       status: 'pending',
       lastProgressDate: '2026-08-26',
       progressLogs: [{'date': '2026-08-26T10:00:00+05:30', 'text': 'Studied 50 words'}],
     );
-    expect(updated.hasProgressToday(now), isTrue);
-    expect(updated.needsProgressToday(now), isFalse);
+    expect(updated.hasProgressToday(dayInBetween), isTrue);
+    expect(updated.needsProgressToday(dayInBetween), isFalse);
     final json = updated.toJson();
     final restored = Task.fromJson(json);
     expect(restored.lastProgressDate, '2026-08-26');
+    expect(restored.createdAt, createdDate);
     expect(restored.progressLogs?.length, 1);
   });
 }

@@ -19,6 +19,11 @@ class AppState extends ChangeNotifier {
   int missCount = 0;
   String penaltyMonth = '';
   bool crisisMode = false;
+  int crisisTasksDoneToday = 0;
+  int get crisisCurrentFine {
+    final fine = 20 - (crisisTasksDoneToday * 5);
+    return fine < 0 ? 0 : fine;
+  }
   bool offline = false;
   bool loading = false;
   String? error;
@@ -40,6 +45,12 @@ class AppState extends ChangeNotifier {
     penaltyMonth = pen['month'] as String? ?? '';
     missCount = (pen['miss_count'] as int?) ?? 0;
     crisisMode = (state['crisis_mode'] as bool?) ?? false;
+
+    final cd = state['crisis_daily'] as Map<String, dynamic>? ?? {};
+    final cDate = cd['date'] as String?;
+    final today = todayIstDateString();
+    crisisTasksDoneToday = (cDate == today) ? ((cd['tasks_done'] as int?) ?? 0) : 0;
+
     final rawTasks = state['tasks'] as List<dynamic>? ?? [];
     final parsed = rawTasks
         .map((e) => Task.fromJson(e as Map<String, dynamic>))
@@ -168,6 +179,18 @@ class AppState extends ChangeNotifier {
         } else {
           list.removeAt(idx);
         }
+
+        if (state['crisis_mode'] == true) {
+          final today = todayIstDateString();
+          final cd = (state['crisis_daily'] as Map<String, dynamic>?) ?? {};
+          final cDate = cd['date'] as String?;
+          final count = (cDate == today ? ((cd['tasks_done'] as int?) ?? 0) : 0) + 1;
+          state['crisis_daily'] = {
+            ...cd,
+            'date': today,
+            'tasks_done': count,
+          };
+        }
       });
     } finally {
       _inFlightTaskIds.remove(id);
@@ -275,13 +298,13 @@ class AppState extends ChangeNotifier {
   Future<void> activateCrisisMode() async {
     await _commit((state) {
       state['crisis_mode'] = true;
+      final today = todayIstDateString();
+      state['crisis_daily'] = {
+        'date': today,
+        'tasks_done': 0,
+      };
       final list = state['tasks'] as List<dynamic>;
       list.removeWhere((t) => (t as Map<String, dynamic>)['type'] == 'trivial');
-      _queuePenalty(
-        state,
-        reason: 'Crisis Mode activated',
-        amount: 20,
-      );
     });
   }
 

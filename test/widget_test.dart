@@ -711,66 +711,6 @@ void main() {
     expect(pending.first['amount'], 5);
     expect(pending.first['reason'], contains('half-assed'));
   });
-
-  testWidgets('pending fine triggers blocking false alarm review screen',
-      (tester) async {
-    final fake = FakeGithub(
-      initialContent: jsonEncode({
-        'penalty': {'month': '2026-10', 'miss_count': 2},
-        'tasks': [],
-        'pending_fines': [
-          {
-            'id': 'fine-1',
-            'task_id': 'task-abc',
-            'task_description': 'Pushups',
-            'amount': 5,
-            'reason': 'Missed daily task — "Pushups"',
-          }
-        ],
-      }),
-    );
-    final app = AppState(github: fake);
-    await app.refresh();
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ChangeNotifierProvider<AppState>.value(
-            value: app,
-            child: const DashboardScreen(),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify fine review blocking screen
-    expect(find.text('Fine Review'), findsOneWidget);
-    expect(find.text('Pushups'), findsOneWidget);
-    expect(find.text('Rs. 5'), findsOneWidget);
-    expect(find.text('Is this a false alarm?'), findsOneWidget);
-
-    // Tap Yes, False Alarm
-    await tester.tap(find.text('Yes, False Alarm'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Submit & Cancel Fine'), findsOneWidget);
-
-    // Type 50 words
-    final words50 = List.generate(52, (i) => 'word$i').join(' ');
-    await tester.enterText(find.byType(TextField), words50);
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Requirement met'), findsOneWidget);
-
-    // Submit false alarm
-    await tester.tap(find.text('Submit & Cancel Fine'));
-    await tester.pumpAndSettle();
-
-    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
-    expect((out['pending_fines'] as List).isEmpty, isTrue);
-    expect(out['penalty']['miss_count'], 1); // Decremented
-  });
 }
 
 

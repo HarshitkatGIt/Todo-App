@@ -14,7 +14,6 @@ class AppState extends ChangeNotifier {
   final LocalCache _cache = LocalCache();
 
   List<Task> tasks = [];
-  List<Map<String, dynamic>> pendingFines = [];
   final Set<String> _inFlightTaskIds = {};
   int missCount = 0;
   String penaltyMonth = '';
@@ -57,8 +56,6 @@ class AppState extends ChangeNotifier {
         .toList();
     parsed.sort((a, b) => DateTime.parse(a.deadline).compareTo(DateTime.parse(b.deadline)));
     tasks = parsed;
-    final rawFines = state['pending_fines'] as List<dynamic>? ?? [];
-    pendingFines = rawFines.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
   List<Task> get tasksNeedingProgressToday {
@@ -196,39 +193,6 @@ class AppState extends ChangeNotifier {
       _inFlightTaskIds.remove(id);
       notifyListeners();
     }
-  }
-
-  Future<void> confirmFine(Map<String, dynamic> fine) async {
-    final fineId = fine['id'];
-    await _commit((state) {
-      final fines = (state['pending_fines'] as List<dynamic>?) != null
-          ? List<dynamic>.from(state['pending_fines'] as List<dynamic>)
-          : <dynamic>[];
-      fines.removeWhere((f) => (f as Map)['id'] == fineId);
-      state['pending_fines'] = fines;
-      _queuePenalty(
-        state,
-        reason: fine['reason'] as String? ?? 'Task missed',
-        amount: (fine['amount'] as int?) ?? 5,
-      );
-    });
-  }
-
-  Future<void> dismissFalseAlarm(Map<String, dynamic> fine) async {
-    final fineId = fine['id'];
-    await _commit((state) {
-      final fines = (state['pending_fines'] as List<dynamic>?) != null
-          ? List<dynamic>.from(state['pending_fines'] as List<dynamic>)
-          : <dynamic>[];
-      fines.removeWhere((f) => (f as Map)['id'] == fineId);
-      state['pending_fines'] = fines;
-      final pen = state['penalty'] as Map<String, dynamic>? ?? {};
-      final curCount = (pen['miss_count'] as int?) ?? 0;
-      if (curCount > 0) {
-        pen['miss_count'] = curCount - 1;
-        state['penalty'] = pen;
-      }
-    });
   }
 
   Future<void> addTask(Task task) async {

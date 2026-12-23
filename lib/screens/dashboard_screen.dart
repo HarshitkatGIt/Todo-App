@@ -72,19 +72,23 @@ class DashboardScreen extends StatelessWidget {
       );
       if (!context.mounted || choice == null || choice == 'cancel') return;
       if (choice == 'half') {
+        final inCrisis = app.crisisMode;
         final confirmedWarning = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
-                SizedBox(width: 8),
-                Text('Warning: Penalty Charge'),
+                const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
+                const SizedBox(width: 8),
+                Text(inCrisis ? 'Half-Assed Credit Check' : 'Warning: Penalty Charge'),
               ],
             ),
-            content: const Text(
-              'Clicking Yes will charge you a Rs. 5 penalty to pay your friend via UPI.\n\n'
-              'Are you sure you want to proceed?',
+            content: Text(
+              inCrisis
+                  ? 'During Crisis Mode, a half-assed daily task earns only +Rs. 2.5 credit toward your Rs. 20 daily pool (8 half-assed tasks = Rs. 0 fine).\n\n'
+                    'No separate Rs. 5 penalty is charged.'
+                  : 'Clicking Yes will charge you a Rs. 5 penalty to pay your friend via UPI.\n\n'
+                    'Are you sure you want to proceed?',
             ),
             actions: [
               TextButton(
@@ -97,7 +101,7 @@ class DashboardScreen extends StatelessWidget {
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Yes, charge Rs. 5'),
+                child: Text(inCrisis ? 'Yes (+Rs. 2.5 credit)' : 'Yes, charge Rs. 5'),
               ),
             ],
           ),
@@ -107,7 +111,13 @@ class DashboardScreen extends StatelessWidget {
           await app.markDone(task, halfAssed: true);
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Marked done with Rs. 5 penalty queued')),
+              SnackBar(
+                content: Text(
+                  inCrisis
+                      ? 'Marked half-assed (+Rs. 2.5 Crisis credit)'
+                      : 'Marked done with Rs. 5 penalty queued',
+                ),
+              ),
             );
           }
         } catch (e) {

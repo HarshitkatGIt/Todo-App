@@ -69,6 +69,11 @@ String todayIstDateString([DateTime? now]) {
   return '${ist.year}-${pad2(ist.month)}-${pad2(ist.day)}';
 }
 
+String yesterdayIstDateString([DateTime? now]) {
+  now ??= nowUtc();
+  return todayIstDateString(now.toUtc().subtract(const Duration(days: 1)));
+}
+
 int countWords(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return 0;

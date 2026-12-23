@@ -18,10 +18,11 @@ class AppState extends ChangeNotifier {
   int missCount = 0;
   String penaltyMonth = '';
   bool crisisMode = false;
-  int crisisTasksDoneToday = 0;
-  int get crisisCurrentFine {
+  num crisisTasksDoneToday = 0;
+  num get crisisCurrentFine {
     final fine = 20 - (crisisTasksDoneToday * 5);
-    return fine < 0 ? 0 : fine;
+    if (fine <= 0) return 0;
+    return fine == fine.truncateToDouble() ? fine.toInt() : fine;
   }
   bool offline = false;
   bool loading = false;
@@ -48,7 +49,7 @@ class AppState extends ChangeNotifier {
     final cd = state['crisis_daily'] as Map<String, dynamic>? ?? {};
     final cDate = cd['date'] as String?;
     final today = todayIstDateString();
-    crisisTasksDoneToday = (cDate == today) ? ((cd['tasks_done'] as int?) ?? 0) : 0;
+    crisisTasksDoneToday = (cDate == today) ? ((cd['tasks_done'] as num?) ?? 0) : 0;
 
     final rawTasks = state['tasks'] as List<dynamic>? ?? [];
     final parsed = rawTasks
@@ -161,12 +162,14 @@ class AppState extends ChangeNotifier {
         final idx = list.indexWhere((x) => x['id'] == id);
         if (idx < 0) return;
         final t = list[idx] as Map<String, dynamic>;
+        final inCrisis = state['crisis_mode'] == true;
         if (isRecurring) {
           if (t['deadline'] != task.deadline) {
             return;
           }
           t['deadline'] = advanceDeadline24h(t['deadline'] as String);
-          if (task.isDaily && halfAssed) {
+          // No separate Rs.5 half-assed fine during Crisis Mode; grants +Rs.2.5 credit instead.
+          if (task.isDaily && halfAssed && !inCrisis) {
             _queuePenalty(
               state,
               reason: 'Daily task completed half-assed — "${task.description}"',
@@ -177,15 +180,17 @@ class AppState extends ChangeNotifier {
           list.removeAt(idx);
         }
 
-        if (state['crisis_mode'] == true) {
+        if (inCrisis) {
           final today = todayIstDateString();
           final cd = (state['crisis_daily'] as Map<String, dynamic>?) ?? {};
           final cDate = cd['date'] as String?;
-          final count = (cDate == today ? ((cd['tasks_done'] as int?) ?? 0) : 0) + 1;
+          final prev = cDate == today ? ((cd['tasks_done'] as num?) ?? 0) : 0;
+          final credit = (task.isDaily && halfAssed) ? 0.5 : 1;
+          final next = prev + credit;
           state['crisis_daily'] = {
             ...cd,
             'date': today,
-            'tasks_done': count,
+            'tasks_done': next == next.truncateToDouble() ? next.toInt() : next,
           };
         }
       });
@@ -263,9 +268,11 @@ class AppState extends ChangeNotifier {
     await _commit((state) {
       state['crisis_mode'] = true;
       final today = todayIstDateString();
+      final yesterday = yesterdayIstDateString();
       state['crisis_daily'] = {
         'date': today,
         'tasks_done': 0,
+        'last_evaluated_date': yesterday,
       };
       final list = state['tasks'] as List<dynamic>;
       list.removeWhere((t) => (t as Map<String, dynamic>)['type'] == 'trivial');

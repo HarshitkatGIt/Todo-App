@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fnb_commitment/models/task.dart';
 import 'package:fnb_commitment/state/app_state.dart';
+import 'package:fnb_commitment/utils/ist.dart';
 
 import 'fakes.dart';
 
@@ -307,6 +308,11 @@ void main() {
     // Turn on for FREE! No pending penalty notifications!
     final notices = (out['pending_notifications'] as List<dynamic>?) ?? [];
     expect(notices, isEmpty);
+    // No retroactive charge: last_evaluated_date initialized to yesterday IST
+    expect(
+      (out['crisis_daily'] as Map<String, dynamic>)['last_evaluated_date'],
+      yesterdayIstDateString(),
+    );
   });
 
   test('crisis mode tracks completed tasks and calculates daily fine', () async {
@@ -565,6 +571,36 @@ void main() {
     final t2 = (out2['tasks'] as List).first as Map<String, dynamic>;
     // Deadline stays 2026-08-25 and does NOT advance to 2026-08-26
     expect(t2['deadline'], '2026-08-25T09:00:00+05:30');
+  });
+
+  test('markDone with halfAssed: true in Crisis Mode gives +0.5 (+Rs.2.5 credit) and no Rs.5 penalty', () async {
+    final fake = FakeGithub(
+      initialContent: jsonEncode({
+        'penalty': {'month': '2026-08', 'miss_count': 0},
+        'crisis_mode': true,
+        'crisis_daily': {
+          'date': todayIstDateString(),
+          'tasks_done': 0,
+          'last_evaluated_date': yesterdayIstDateString(),
+        },
+        'tasks': [
+          {
+            'id': 'd1',
+            'description': 'Exercise',
+            'type': 'daily',
+            'deadline': '2026-08-24T09:00:00+05:30',
+          }
+        ],
+      }),
+    );
+    final app = AppState(github: fake);
+    await app.refresh();
+    await app.markDone(app.tasks.first, halfAssed: true);
+    final out = jsonDecode(fake.lastPutContent!) as Map<String, dynamic>;
+    final cdOut = out['crisis_daily'] as Map<String, dynamic>;
+    expect(cdOut['tasks_done'], 0.5);
+    expect(app.crisisCurrentFine, 17.5);
+    expect((out['pending_notifications'] as List<dynamic>?) ?? [], isEmpty);
   });
 }
 
